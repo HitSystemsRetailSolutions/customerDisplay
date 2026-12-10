@@ -121,6 +121,7 @@ export default {
 
       socket.on("connect", () => {
         connected.value = true;
+        socket.emit("registrarVisor");
         socket.emit("cargarParametros");
         socket.emit("cargarLogoTpv");
       });
@@ -148,31 +149,42 @@ export default {
         }
         
         let targetCesta = null;
-        const firstCesta = arrayCestas[0];
-        const idTrabajadorActivo = firstCesta ? firstCesta.idTrabajadorActivo : null;
+        const primeraCesta = arrayCestas[0] || null;
+        const idTrabajadorPrincipal = primeraCesta ? primeraCesta.idTrabajadorActivo : null;
+        const idCestaActiva = primeraCesta ? primeraCesta.idCestaActiva : null;
 
-        if (idTrabajadorActivo !== null && idTrabajadorActivo !== undefined) {
-          // Buscamos la cesta del trabajador activo (en modo VENTA y sin mesa)
-          targetCesta = arrayCestas.find(c => c.trabajador === idTrabajadorActivo && c.modo === 'VENTA' && (c.indexMesa === null || c.indexMesa === undefined));
-          
-          // Si no la encontramos, buscamos cualquier cesta del trabajador activo
-          if (!targetCesta) {
-            targetCesta = arrayCestas.find(c => c.trabajador === idTrabajadorActivo);
-          }
+        // 1) La cesta en la que está ahora el trabajador de la pestaña principal
+        // (la que ve en el TPV: mesa, pedido, venta...). Si está vacía, se muestra
+        // vacía (pantalla de bienvenida) en lugar de enseñar otra cesta suya.
+        if (idCestaActiva) {
+          targetCesta = arrayCestas.find(c => String(c._id) === String(idCestaActiva)) || null;
         }
-        
-        // Fallback: si no hay trabajador activo o no se encontró cesta para él
-        if (!targetCesta) {
-          // Solo cestas de venta directa (sin mesa) que tengan artículos
-          const directSales = arrayCestas.filter(c => c.modo === 'VENTA' && (c.indexMesa === null || c.indexMesa === undefined) && c.lista && c.lista.length > 0);
-          
-          if (directSales.length > 0) {
-             targetCesta = directSales.sort((a,b) => b.timestamp - a.timestamp)[0];
-          } else {
-             // Fallback: cualquier cesta con artículos (mesas, otros modos...)
-             targetCesta = arrayCestas
-               .filter(c => c.lista && c.lista.length > 0)
-               .sort((a,b) => b.timestamp - a.timestamp)[0];
+
+        // 2) Compatibilidad: si el backend no envía idCestaActiva (o la cesta ya no
+        // existe), se usa la lógica anterior a partir del trabajador principal.
+        if (!targetCesta && idTrabajadorPrincipal !== null && idTrabajadorPrincipal !== undefined) {
+          const cestasDelTrabajador = arrayCestas.filter(
+            c => c.trabajador === idTrabajadorPrincipal && c.modo === 'VENTA'
+          );
+
+          // Si hay varias asociadas, priorizamos la que tiene artículos y
+          // después la más reciente.
+          const cestasDelTrabajadorConArticulos = cestasDelTrabajador
+            .filter(c => c.lista && c.lista.length > 0)
+            .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+          targetCesta = cestasDelTrabajadorConArticulos[0] || cestasDelTrabajador[0] || null;
+
+          // Compatibilidad con otros modos de cesta del trabajador principal.
+          if (!targetCesta) {
+            const otrasCestasDelTrabajador = arrayCestas
+              .filter(c => c.trabajador === idTrabajadorPrincipal)
+              .sort((a, b) => {
+                const aTieneArticulos = a.lista && a.lista.length > 0 ? 1 : 0;
+                const bTieneArticulos = b.lista && b.lista.length > 0 ? 1 : 0;
+                return bTieneArticulos - aTieneArticulos || (b.timestamp || 0) - (a.timestamp || 0);
+              });
+            targetCesta = otrasCestasDelTrabajador[0] || null;
           }
         }
 
