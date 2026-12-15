@@ -266,6 +266,16 @@ export default {
       })
 
       socket.on("modalCobro", ({ total, metodoPago, propina } = {}) => {
+        // Un cobro nuevo manda sobre una pantalla de correo pendiente.
+        if (emailSentTimeout) {
+          clearTimeout(emailSentTimeout)
+          emailSentTimeout = null
+        }
+        if (emailIdleTimeout) {
+          clearTimeout(emailIdleTimeout)
+          emailIdleTimeout = null
+        }
+        modalCorreo.value = { activo: false, destinatario: '', idTicket: null, enviado: false }
         if (thankYouTimeout) {
           clearTimeout(thankYouTimeout)
           thankYouTimeout = null
@@ -313,6 +323,8 @@ export default {
       socket.on("escribirCorreo", handleEmailTyping)
 
       socket.on("cerrarModalCorreo", ({ enviado = false } = {}) => {
+        // Si la pantalla de correo ya se cerró (p. ej. por inactividad), no se repite el agradecimiento.
+        if (!modalCorreo.value.activo) return
         if (emailIdleTimeout) clearTimeout(emailIdleTimeout)
         if (emailSentTimeout) clearTimeout(emailSentTimeout)
 
