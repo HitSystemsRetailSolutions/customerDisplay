@@ -44,14 +44,19 @@
                 <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
               </svg>
             </div>
-            <h2 class="email-modal-title">{{ $t('visor.emailTicketTitle', 'Su ticket será enviado a') }}</h2>
-            <p class="email-modal-subtitle">
-              {{ $t('visor.checkEmailCorrect', 'Compruebe que la dirección sea correcta') }}
-            </p>
-            <div class="email-preview-box" :class="{ 'has-value': modalCorreo.destinatario }">
-              <span>{{ modalCorreo.destinatario || '...' }}</span>
-              <span class="typing-cursor">|</span>
-            </div>
+            <template v-if="modalCorreo.escribiendo">
+              <h2 class="email-modal-title">{{ $t('visor.emailTicketTitle', 'Su ticket será enviado a') }}</h2>
+              <p class="email-modal-subtitle">
+                {{ $t('visor.checkEmailCorrect', 'Compruebe que la dirección sea correcta') }}
+              </p>
+              <div class="email-preview-box" :class="{ 'has-value': modalCorreo.destinatario }">
+                <span>{{ modalCorreo.destinatario || '...' }}</span>
+                <span v-if="!modalCorreo.enviado" class="typing-cursor">|</span>
+              </div>
+            </template>
+            <h2 v-else class="email-modal-title">
+              {{ $t('visor.emailTicketQuestion', '¿Desea recibir el ticket por correo electrónico?') }}
+            </h2>
             <p v-if="modalCorreo.enviado" class="email-sent-badge">
               {{ $t('visor.ticketSentSuccess', '¡Ticket enviado correctamente!') }}
             </p>
@@ -113,7 +118,9 @@ export default {
       activo: false,
       destinatario: '',
       idTicket: null,
-      enviado: false
+      enviado: false,
+      // false: se pregunta si quiere el ticket; true: se está escribiendo el correo.
+      escribiendo: false
     })
 
     const uiState = ref('WELCOME')
@@ -127,7 +134,7 @@ export default {
       emailIdleTimeout = setTimeout(() => {
         emailIdleTimeout = null
         if (uiState.value === 'EMAIL') {
-          modalCorreo.value = { activo: false, destinatario: '', idTicket: null, enviado: false }
+          modalCorreo.value = { activo: false, destinatario: '', idTicket: null, enviado: false, escribiendo: false }
           goToThankYou()
         }
       }, EMAIL_IDLE_MS)
@@ -275,7 +282,7 @@ export default {
           clearTimeout(emailIdleTimeout)
           emailIdleTimeout = null
         }
-        modalCorreo.value = { activo: false, destinatario: '', idTicket: null, enviado: false }
+        modalCorreo.value = { activo: false, destinatario: '', idTicket: null, enviado: false, escribiendo: false }
         if (thankYouTimeout) {
           clearTimeout(thankYouTimeout)
           thankYouTimeout = null
@@ -301,7 +308,9 @@ export default {
       socket.on("abrirModalCorreo", ({ destinatario = '', idTicket = null } = {}) => {
         if (thankYouTimeout) clearTimeout(thankYouTimeout)
         if (emailSentTimeout) clearTimeout(emailSentTimeout)
-        modalCorreo.value = { activo: true, destinatario, idTicket, enviado: false }
+        // Llega justo al terminar el cobro: sustituye a la pantalla de pago.
+        modalPago.value.activo = false
+        modalCorreo.value = { activo: true, destinatario, idTicket, enviado: false, escribiendo: !!destinatario }
         uiState.value = 'EMAIL'
         armEmailTimeout()
       })
@@ -313,6 +322,7 @@ export default {
 
         if (thankYouTimeout) clearTimeout(thankYouTimeout)
         modalCorreo.value.activo = true
+        modalCorreo.value.escribiendo = true
         modalCorreo.value.destinatario = emailText
         uiState.value = 'EMAIL'
         armEmailTimeout()
@@ -331,11 +341,11 @@ export default {
         if (enviado) {
           modalCorreo.value.enviado = true
           emailSentTimeout = setTimeout(() => {
-            modalCorreo.value = { activo: false, destinatario: '', idTicket: null, enviado: false }
+            modalCorreo.value = { activo: false, destinatario: '', idTicket: null, enviado: false, escribiendo: false }
             goToThankYou()
           }, 1500)
         } else {
-          modalCorreo.value = { activo: false, destinatario: '', idTicket: null, enviado: false }
+          modalCorreo.value = { activo: false, destinatario: '', idTicket: null, enviado: false, escribiendo: false }
           goToThankYou()
         }
       })
