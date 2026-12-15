@@ -296,23 +296,39 @@ export default {
         }
       })
 
-      socket.on("cerrarModalCobro", ({ pagado } = {}) => {
+      socket.on("cerrarModalCobro", ({ pagado, envioComprobante } = {}) => {
         modalPago.value.activo = false
-        if (pagado) {
+        if (pagado && envioComprobante) {
+          // El TPV pregunta si quiere el ticket por correo: el "gracias" llega
+          // con cerrarModalCorreo. abrirModalCorreo puede haber llegado antes.
+          if (uiState.value !== 'EMAIL') abrirPantallaCorreo()
+        } else if (pagado) {
           goToThankYou()
         } else {
           uiState.value = (currentTicket.value.lista && currentTicket.value.lista.length > 0) ? 'TICKET' : 'WELCOME'
         }
       })
 
-      socket.on("abrirModalCorreo", ({ destinatario = '', idTicket = null } = {}) => {
-        if (thankYouTimeout) clearTimeout(thankYouTimeout)
-        if (emailSentTimeout) clearTimeout(emailSentTimeout)
+      function abrirPantallaCorreo({ destinatario = '', idTicket = null } = {}) {
+        if (thankYouTimeout) {
+          clearTimeout(thankYouTimeout)
+          thankYouTimeout = null
+        }
+        if (emailSentTimeout) {
+          clearTimeout(emailSentTimeout)
+          emailSentTimeout = null
+        }
         // Llega justo al terminar el cobro: sustituye a la pantalla de pago.
         modalPago.value.activo = false
         modalCorreo.value = { activo: true, destinatario, idTicket, enviado: false, escribiendo: !!destinatario }
         uiState.value = 'EMAIL'
         armEmailTimeout()
+      }
+
+      socket.on("abrirModalCorreo", (datos = {}) => {
+        // Si ya se está escribiendo el correo, no se vuelve a la pregunta.
+        if (uiState.value === 'EMAIL' && modalCorreo.value.escribiendo) return
+        abrirPantallaCorreo(datos || {})
       })
 
       const handleEmailTyping = (payload) => {
