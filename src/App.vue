@@ -298,11 +298,18 @@ export default {
 
       socket.on("cerrarModalCobro", ({ pagado, envioComprobante } = {}) => {
         modalPago.value.activo = false
-        if (pagado && envioComprobante) {
-          // El TPV pregunta si quiere el ticket por correo: el "gracias" llega
-          // con cerrarModalCorreo. abrirModalCorreo puede haber llegado antes.
+        // El TPV pregunta si quiere el ticket: pagado llega como
+        // "envioComprobante" (el backend reenvía pagado tal cual) y el visor
+        // muestra la pregunta en vez de la cesta. El "gracias" llega después,
+        // con otro cerrarModalCobro { pagado: true } al responder.
+        if (pagado === 'envioComprobante' || (pagado && envioComprobante)) {
           if (uiState.value !== 'EMAIL') abrirPantallaCorreo()
         } else if (pagado) {
+          if (emailIdleTimeout) {
+            clearTimeout(emailIdleTimeout)
+            emailIdleTimeout = null
+          }
+          modalCorreo.value = { activo: false, destinatario: '', idTicket: null, enviado: false, escribiendo: false }
           goToThankYou()
         } else {
           uiState.value = (currentTicket.value.lista && currentTicket.value.lista.length > 0) ? 'TICKET' : 'WELCOME'
