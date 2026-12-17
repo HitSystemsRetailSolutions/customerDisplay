@@ -298,16 +298,22 @@ export default {
 
       socket.on("cerrarModalCobro", ({ pagado, envioComprobante } = {}) => {
         modalPago.value.activo = false
-        // El TPV pregunta si quiere el ticket: pagado llega como
-        // "envioComprobante" (el backend reenvía pagado tal cual) y el visor
-        // muestra la pregunta en vez de la cesta. El "gracias" llega después,
-        // con otro cerrarModalCobro { pagado: true } al responder.
-        if (pagado === 'envioComprobante' || (pagado && envioComprobante)) {
-          if (uiState.value !== 'EMAIL') abrirPantallaCorreo()
+        // Pantalla del comprobante: el TPV la manda dentro de pagado
+        // ({ envioComprobante: true, escribiendo, destinatario, enviado }) porque
+        // el backend reenvía pagado tal cual. El "gracias" llega al responder,
+        // con cerrarModalCobro { pagado: true }.
+        if (pagado && typeof pagado === 'object' && pagado.envioComprobante) {
+          mostrarComprobante(pagado)
+        } else if (pagado === 'envioComprobante' || (pagado && envioComprobante)) {
+          mostrarComprobante({})
         } else if (pagado) {
           if (emailIdleTimeout) {
             clearTimeout(emailIdleTimeout)
             emailIdleTimeout = null
+          }
+          if (emailSentTimeout) {
+            clearTimeout(emailSentTimeout)
+            emailSentTimeout = null
           }
           modalCorreo.value = { activo: false, destinatario: '', idTicket: null, enviado: false, escribiendo: false }
           goToThankYou()
@@ -330,6 +336,23 @@ export default {
         modalCorreo.value = { activo: true, destinatario, idTicket, enviado: false, escribiendo: !!destinatario }
         uiState.value = 'EMAIL'
         armEmailTimeout()
+      }
+
+      function mostrarComprobante({ escribiendo = false, destinatario = '', enviado = false } = {}) {
+        if (enviado) {
+          if (thankYouTimeout) {
+            clearTimeout(thankYouTimeout)
+            thankYouTimeout = null
+          }
+          modalCorreo.value = { ...modalCorreo.value, activo: true, escribiendo: true, destinatario, enviado: true }
+          uiState.value = 'EMAIL'
+          armEmailTimeout()
+        } else if (escribiendo) {
+          handleEmailTyping({ destinatario })
+        } else if (!(uiState.value === 'EMAIL' && modalCorreo.value.escribiendo)) {
+          // Si ya se está escribiendo el correo, no se vuelve a la pregunta.
+          abrirPantallaCorreo()
+        }
       }
 
       socket.on("abrirModalCorreo", (datos = {}) => {
